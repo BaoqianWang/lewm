@@ -1,12 +1,18 @@
 import numpy as np
 import torch
-from stable_pretraining import data as dt
 from lightning.pytorch.callbacks import Callback
+from stable_pretraining import data as dt
+from torchvision.transforms import v2
+
 
 def get_img_preprocessor(source: str, target: str, img_size: int = 224):
+    # Avoid stable_pretraining's Resize: it calls self.transform, which only exists
+    # on newer torchvision; 0.20.x (CUDA 12.4 pin) exposes _transform instead.
     imagenet_stats = dt.dataset_stats.ImageNet
     to_image = dt.transforms.ToImage(**imagenet_stats, source=source, target=target)
-    resize = dt.transforms.Resize(img_size, source=source, target=target)
+    resize = dt.transforms.WrapTorchTransform(
+        v2.Resize(img_size, antialias=True), source=source, target=target
+    )
     return dt.transforms.Compose(to_image, resize)
 
 
