@@ -4,13 +4,13 @@
 defaults:
   - override /hydra/launcher: basic
 
-num_workers: 4
+num_workers: 2
 
 loader:
   batch_size: 128
   num_workers: ${num_workers}
   persistent_workers: False
-  prefetch_factor: 3
+  prefetch_factor: 2
   pin_memory: True
 
 wandb:
