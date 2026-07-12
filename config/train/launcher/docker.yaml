@@ -1,0 +1,24 @@
+# @package _global_
+# Docker / low-memory launcher (host RAM often < 16GB for Docker Desktop)
+
+defaults:
+  - override /hydra/launcher: basic
+
+num_workers: 2
+
+loader:
+  batch_size: 32
+  num_workers: ${num_workers}
+  persistent_workers: False
+  prefetch_factor: 2
+  pin_memory: True
+
+wandb:
+  enabled: False
+  config:
+    entity: lewm
+    project: lewm
+    name: ${output_model_name}
+    id: ${subdir}
+    resume: allow
+    log_model: False

@@ -1,0 +1,23 @@
+services:
+  lewm:
+    build: .
+    image: le-wm:latest
+    gpus: all
+    # DataLoader workers need ample shared memory
+    shm_size: "8gb"
+    working_dir: /workspace
+    environment:
+      STABLEWM_HOME: /workspace/data
+      WANDB_API_KEY: ${WANDB_API_KEY:-}
+      WANDB_MODE: ${WANDB_MODE:-online}
+      HF_HOME: /workspace/data/hf
+    volumes:
+      # Live code + data mount (put *.h5 under ./data on the host)
+      - ./:/workspace
+      - ./outputs:/workspace/outputs
+      - ./lightning_logs:/workspace/lightning_logs
+    stdin_open: true
+    tty: true
+    # Override, e.g.:
+    #   docker compose run --rm lewm python train.py data=tworoom launcher=docker
+    command: bash

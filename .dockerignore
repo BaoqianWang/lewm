@@ -1,0 +1,29 @@
+.git
+.venv
+__pycache__
+**/__pycache__
+*.py[cod]
+*.egg-info
+.pytest_cache
+.mypy_cache
+.ruff_cache
+
+# Large / local artifacts
+data
+dataset
+outputs
+lightning_logs
+*.h5
+*.ckpt
+*.pt
+*.pth
+*.tar
+*.tar.zst
+*.zip
+
+# IDE / OS
+.idea
+.vscode
+*.swp
+.DS_Store
+Thumbs.db

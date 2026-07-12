@@ -1,0 +1,9 @@
+# Local data directories (keep config/train/data/ tracked)
+/data/
+/dataset/
+/datasets/
+
+# Dataset / archive files
+*.h5
+*.hdf5
+*.tar.zst
