@@ -68,7 +68,8 @@ def cgwm_forward(self, batch, stage, cfg):
 def run(cfg):
     dataset_cfg = OmegaConf.to_container(cfg.data.dataset, resolve=True)
     dataset_name = dataset_cfg.pop("name")
-    cache_dir = os.environ.get("LOCAL_DATASET_DIR", None)
+    # Empty string (e.g. unset compose var) must not override STABLEWM_HOME.
+    cache_dir = os.environ.get("LOCAL_DATASET_DIR") or None
     dataset = swm.data.load_dataset(
         dataset_name, transform=None, cache_dir=cache_dir, **dataset_cfg
     )

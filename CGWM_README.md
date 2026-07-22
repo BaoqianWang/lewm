@@ -1,9 +1,10 @@
 # ContactGraphWM on LeWorldModel
 
-Add-on implementing ContactGraphWM (sparse causal interaction graphs over
-patch tokens) on the official le-wm codebase (Maes et al., 2026).
+ContactGraphWM (sparse causal interaction graphs over patch tokens),
+integrated into the le-wm codebase (Maes et al., 2026). All files live at
+the repo root / main config tree alongside their LeWM counterparts.
 
-## Files added
+## Files
 - `cgwm_module.py` — HardConcreteGate, GraphPredictor (Eq. 4-5),
   GraphGatedDynamics (Eq. 6), sparsity/temporal losses (Eq. 8-9),
   ancestral-closure utilities (Def. 2 / Appendix B)
@@ -27,7 +28,7 @@ patch tokens) on the official le-wm codebase (Maes et al., 2026).
   be added by concatenating token velocity features (paper Assumption 1, k>0).
 
 ## Run
-    pip install -e .  # in le-wm with stable-worldmodel + stable-pretraining
+    # same environment as LeWM: uv pip install stable-worldmodel[train,env]
     pytest tests/ -x -q
     python train_cgwm.py data=pusht                     # train
     python train_cgwm.py data=pusht loss.sparse.weight=1e-2   # lambda_1 sweep
