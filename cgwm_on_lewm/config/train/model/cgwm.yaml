@@ -1,0 +1,24 @@
+_target_: cgwm.ContactGraphWM
+
+encoder:
+  _target_: stable_pretraining.backbone.utils.vit_hf
+  size: tiny
+  patch_size: 14
+  image_size: ${img_size}
+  pretrained: false
+  use_mask_token: false
+
+action_encoder:
+  _target_: module.Embedder
+  input_dim: ???
+  emb_dim: ${embed_dim}
+
+embed_dim: ${embed_dim}
+act_emb_dim: ${embed_dim}
+dim_head: 64
+mp_rounds: 3
+mp_hidden: 512
+pool: 2            # 16x16 patch grid -> 8x8 = 64 graph nodes
+grid_size: 16
+closure_hops: 3
+closure_frac: 0.25

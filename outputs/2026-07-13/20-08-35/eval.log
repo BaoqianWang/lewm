@@ -1,0 +1,3 @@
+[2026-07-13 20:08:38,552][datasets][INFO] - JAX version 0.10.2 available.
+[2026-07-13 20:08:43,232][root][INFO] - Cached 'action' from 'C:\Users\wbq77\Dropbox\other\WorldModel\le-wm\dataset\datasets\tworoom.h5'
+[2026-07-13 20:08:43,245][root][INFO] - Cached 'proprio' from 'C:\Users\wbq77\Dropbox\other\WorldModel\le-wm\dataset\datasets\tworoom.h5'

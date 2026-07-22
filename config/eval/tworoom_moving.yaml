@@ -1,0 +1,53 @@
+defaults:
+  - launcher: local
+  - solver: cem
+  - _self_
+
+# TwoRoom with a visual-only blue square that slides top↔bottom in one room.
+# It does not collide with the agent. Override size/speed on the CLI, e.g.:
+#   object_size=20 object_speed=3
+object_size: 20
+object_speed: 3.0
+
+world:
+  env_name: local/TwoRoomMovingObject-v1
+  num_envs: ${eval.num_eval}
+  max_episode_steps: ??? # make sure it's >= eval_budget
+  object_speed: ${object_speed}
+  init_value:
+    # column: 0/1 = left room, 2/3 = right room (motion uses that column)
+    exterior.corner: 0
+
+seed: 42
+policy: random # ckpt name or random
+record_latent_rollout: true
+
+dataset:
+  stats: ${eval.dataset_name}
+  keys_to_cache:
+    - action
+    - proprio
+
+plan_config:
+  horizon: 5
+  receding_horizon: 5
+  action_block: 5 # frameskip
+
+eval:
+  num_eval: 50
+  goal_offset_steps: 25
+  eval_budget: 50
+  img_size: 224
+  dataset_name: tworoom
+  callables:
+    - method: _set_state
+      args:
+        state:
+          value: proprio
+    - method: _set_goal_state
+      args:
+        goal_state:
+          value: goal_proprio
+
+output:
+  filename: tworoom_moving_results.txt

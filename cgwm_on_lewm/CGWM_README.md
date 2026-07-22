@@ -1,0 +1,35 @@
+# ContactGraphWM on LeWorldModel
+
+Add-on implementing ContactGraphWM (sparse causal interaction graphs over
+patch tokens) on the official le-wm codebase (Maes et al., 2026).
+
+## Files added
+- `cgwm_module.py` — HardConcreteGate, GraphPredictor (Eq. 4-5),
+  GraphGatedDynamics (Eq. 6), sparsity/temporal losses (Eq. 8-9),
+  ancestral-closure utilities (Def. 2 / Appendix B)
+- `cgwm.py` — ContactGraphWM model; same encode/predict/rollout/get_cost
+  interface as `jepa.JEPA`, so stable-worldmodel's WorldModelPolicy,
+  CEM/Adam solvers, and eval.py work unchanged
+- `train_cgwm.py` — training entry point (mirror of train.py)
+- `config/train/cgwm.yaml`, `config/train/model/cgwm.yaml`
+- `tests/test_cgwm.py` — CPU-only unit tests incl. a synthetic
+  ground-truth-graph recovery test (run: `pytest tests/ -x -q`)
+
+## Design choices vs. the paper
+- Encoder is LeWM's from-scratch ViT-tiny/14 trained END-TO-END, with SIGReg
+  applied to patch tokens playing the anti-collapse role of the paper's
+  frozen-DINO default. To reproduce the paper's exact instantiation, swap the
+  encoder for frozen DINOv2 in `config/train/model/cgwm.yaml` and drop SIGReg.
+- Tokens are 2x2-avg-pooled (16x16 -> 8x8 = 64 graph nodes) for O(N^2) edge
+  scoring; set `pool: 1` for full patch resolution.
+- Dynamics are Markov in tokens (`history_size: 1`), unlike LeWM's 3-frame AR
+  predictor; spatial structure replaces temporal context. Frame-stacking can
+  be added by concatenating token velocity features (paper Assumption 1, k>0).
+
+## Run
+    pip install -e .  # in le-wm with stable-worldmodel + stable-pretraining
+    pytest tests/ -x -q
+    python train_cgwm.py data=pusht                     # train
+    python train_cgwm.py data=pusht loss.sparse.weight=1e-2   # lambda_1 sweep
+Evaluation reuses eval.py with `policy=cgwm` after training (same checkpoint
+callback and naming convention as LeWM).

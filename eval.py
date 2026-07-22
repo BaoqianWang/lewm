@@ -1,9 +1,17 @@
 import os
+import sys
 
-os.environ["MUJOCO_GL"] = "egl"
-
+# EGL is Linux-only; on Windows fall back to GLFW for MuJoCo rendering.
+os.environ.setdefault(
+    "MUJOCO_GL", "glfw" if sys.platform == "win32" else "egl"
+)
 import time
 from pathlib import Path
+
+# Keep local `envs/` importable after Hydra chdir's into outputs/.
+_ROOT = Path(__file__).resolve().parent
+if str(_ROOT) not in sys.path:
+    sys.path.insert(0, str(_ROOT))
 
 import hydra
 import numpy as np
@@ -12,7 +20,11 @@ import torch
 from omegaconf import DictConfig, OmegaConf
 from sklearn import preprocessing
 from torchvision.transforms import v2 as transforms
+from latent_viz import LatentWorldModelPolicy, WorldWithLatentPanel
 import stable_worldmodel as swm
+
+# Registers local TwoRoom distractor envs (static corner / moving object).
+import envs  # noqa: F401
 
 def img_transform(cfg):
     transform = transforms.Compose(
@@ -55,7 +67,25 @@ def run(cfg: DictConfig):
 
     # create world environment
     cfg.world.max_episode_steps = 2 * cfg.eval.eval_budget
-    world = swm.World(**cfg.world, image_shape=(224, 224))
+    world_kwargs = OmegaConf.to_container(cfg.world, resolve=True)
+    # Optional top-level object_size (used by tworoom_exterior.yaml)
+    object_size = cfg.get("object_size", None)
+    init_value = world_kwargs.get("init_value")
+    if object_size is not None:
+        if not isinstance(init_value, dict):
+            init_value = {}
+            world_kwargs["init_value"] = init_value
+        init_value["exterior.radius"] = [float(object_size)]
+    # Hydra lists -> numpy for variation-space init_value (e.g. exterior.color)
+    if isinstance(init_value, dict):
+        for key, val in list(init_value.items()):
+            if isinstance(val, list):
+                dtype = np.uint8 if "color" in key else np.float32
+                init_value[key] = np.asarray(val, dtype=dtype)
+    record_latent = bool(cfg.get("record_latent_rollout", True))
+
+    world_cls = WorldWithLatentPanel if record_latent else swm.World
+    world = world_cls(**world_kwargs, image_shape=(224, 224))
 
     # create the transform
     transform = {
@@ -92,18 +122,35 @@ def run(cfg: DictConfig):
         model.interpolate_pos_encoding = True
         config = swm.PlanConfig(**cfg.plan_config)
         solver = hydra.utils.instantiate(cfg.solver, model=model)
-        policy = swm.policy.WorldModelPolicy(
+        policy_cls = LatentWorldModelPolicy if record_latent else swm.policy.WorldModelPolicy
+        policy = policy_cls(
             solver=solver, config=config, process=process, transform=transform
         )
 
     else:
         policy = swm.policy.RandomPolicy()
 
-    results_path = (
+    # Unique output dir per eval config (+ object size) so runs don't overwrite.
+    from hydra.core.hydra_config import HydraConfig
+
+    try:
+        run_tag = HydraConfig.get().job.config_name
+    except Exception:
+        run_tag = Path(cfg.output.filename).stem
+    base_path = (
         Path(swm.data.utils.get_cache_dir(), cfg.policy).parent
-        if cfg.policy != "random"
+        if cfg.get("policy", "random") != "random"
         else Path(__file__).parent
     )
+    results_path = base_path / "eval" / str(run_tag)
+    if object_size is not None:
+        # e.g. eval/tworoom_exterior.yaml/size_20/
+        size_tag = str(object_size).replace(".", "p")
+        results_path = results_path / f"size_{size_tag}"
+    object_speed = cfg.get("object_speed", None)
+    if object_speed is not None:
+        speed_tag = str(object_speed).replace(".", "p")
+        results_path = results_path / f"speed_{speed_tag}"
 
     # sample the episodes and the starting indices
     episode_len = get_episodes_length(dataset, ep_indices)
@@ -139,6 +186,7 @@ def run(cfg: DictConfig):
     world.set_policy(policy)
 
     results_path.mkdir(parents=True, exist_ok=True)
+    print(f"Writing videos + results to {results_path}")
 
     start_time = time.time()
     metrics = world.evaluate(

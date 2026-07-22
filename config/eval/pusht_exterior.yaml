@@ -1,0 +1,55 @@
+defaults:
+  - launcher: local
+  - solver: cem
+  - _self_
+
+# Same as pusht.yaml, but a blue square sits in a canvas corner (visual OOD).
+# Override size on the CLI, e.g.  object_size=5  or  object_size=20
+# eval.py injects this into world.init_value.exterior.radius
+object_size: 20
+
+world:
+  env_name: local/PushTExterior-v1
+  num_envs: ${eval.num_eval}
+  max_episode_steps: ??? # make sure it's >= eval_budget
+  init_value:
+    # 0=top-left, 1=bottom-left, 2=top-right, 3=bottom-right
+    exterior.corner: 0
+
+dataset:
+  stats: ${eval.dataset_name}
+  keys_to_cache:
+    - action
+    - proprio
+    - state
+
+seed: 42
+policy: random # ckpt name or random
+record_latent_rollout: true
+
+plan_config:
+  horizon: 5
+  receding_horizon: 5
+  action_block: 5 # frameskip
+
+# evaluation from dataset (replay expert trajectories)
+eval:
+  num_eval: 50
+  goal_offset_steps: 25
+  eval_budget: 50
+  img_size: 224
+  dataset_name: pusht_expert_train
+  callables:
+    # -- set state
+    - method: _set_state
+      args:
+        state:
+          value: state
+    # -- set goal state
+    - method: _set_goal_state
+      args:
+        goal_state:
+          value: goal_state
+
+output:
+  filename: pusht_exterior_results.txt

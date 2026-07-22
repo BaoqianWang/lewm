@@ -1,0 +1,3 @@
+- policy=reacher
+- object_size=20
+- focal.method=salient

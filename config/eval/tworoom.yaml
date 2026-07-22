@@ -10,6 +10,8 @@ world:
 
 seed: 42
 policy: random # ckpt name or random
+# Save PCA plot of predicted latents as a 4th video panel + .npy rollouts
+record_latent_rollout: true
 
 dataset:
   stats: ${eval.dataset_name}
