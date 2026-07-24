@@ -16,7 +16,7 @@ history_size: 1     # dynamics are Markov in tokens
 num_preds: 1
 
 trainer:
-  max_epochs: 100
+  max_epochs: 10
   devices: auto
   accelerator: gpu
   precision: bf16

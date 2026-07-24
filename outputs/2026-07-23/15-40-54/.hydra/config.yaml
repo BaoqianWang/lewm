@@ -1,0 +1,80 @@
+output_model_name: cgwm
+subdir: ${hydra:job.id}
+num_workers: 6
+train_split: 0.9
+seed: 3072
+img_size: 224
+embed_dim: 192
+history_size: 1
+num_preds: 1
+trainer:
+  max_epochs: 10
+  devices: auto
+  accelerator: gpu
+  precision: bf16
+  gradient_clip_val: 1.0
+loader:
+  batch_size: 64
+  num_workers: ${num_workers}
+  persistent_workers: true
+  prefetch_factor: 3
+  pin_memory: true
+optimizer:
+  type: AdamW
+  lr: 5.0e-05
+  weight_decay: 0.001
+loss:
+  sigreg:
+    weight: 0.09
+    kwargs:
+      knots: 17
+      num_proj: 1024
+  sparse:
+    weight: 0.001
+  temp:
+    weight: 0.01
+wandb:
+  enabled: false
+  config:
+    entity: lewm
+    project: lewm
+    name: ${output_model_name}
+    id: ${subdir}
+    resume: allow
+    log_model: false
+data:
+  dataset:
+    num_steps: ${eval:'${num_preds} + ${history_size}'}
+    frameskip: 5
+    name: pusht_expert_train.h5
+    keys_to_load:
+    - pixels
+    - action
+    - proprio
+    - state
+    keys_to_cache:
+    - action
+    - proprio
+    - state
+model:
+  _target_: cgwm.ContactGraphWM
+  encoder:
+    _target_: stable_pretraining.backbone.utils.vit_hf
+    size: tiny
+    patch_size: 14
+    image_size: ${img_size}
+    pretrained: false
+    use_mask_token: false
+  action_encoder:
+    _target_: module.Embedder
+    input_dim: ???
+    emb_dim: ${embed_dim}
+  embed_dim: ${embed_dim}
+  act_emb_dim: ${embed_dim}
+  dim_head: 64
+  mp_rounds: 3
+  mp_hidden: 512
+  pool: 2
+  grid_size: 16
+  closure_hops: 3
+  closure_frac: 0.25
