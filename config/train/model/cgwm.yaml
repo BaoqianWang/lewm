@@ -15,6 +15,7 @@ action_encoder:
 
 embed_dim: ${embed_dim}
 act_emb_dim: ${embed_dim}
+history_size: ${history_size}
 dim_head: 64
 mp_rounds: 3
 mp_hidden: 512

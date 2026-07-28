@@ -6,7 +6,8 @@ Differences from LeWM:
   * encode keeps PATCH tokens (last_hidden_state[:, 1:]) instead of the CLS
     token: (B, T, D) becomes (B, T, N, D).
   * predict infers a sparse interaction graph per step and runs graph-gated
-    message passing (Markov in tokens; no temporal AR transformer).
+    message passing. Temporal context matches LeWM's history_size via token
+    velocity stacking (paper Assumption 1), not an AR transformer.
   * get_cost restricts the planning cost to the predicted ancestral closure of
     goal-relevant tokens (paper Appendix B).
 """
@@ -38,12 +39,14 @@ class ContactGraphWM(nn.Module):
         grid_size=16,
         closure_hops=3,
         closure_frac=0.25,
+        history_size=3,
         gate_kwargs=None,
     ):
         super().__init__()
         self.encoder = encoder
         self.action_encoder = action_encoder
         self.pool = pool
+        self.history_size = int(history_size)
         eff_grid = grid_size // pool if pool > 1 else grid_size
         self.graph = GraphPredictor(
             embed_dim, act_emb_dim, dim_head=dim_head, grid_size=eff_grid,
@@ -54,6 +57,15 @@ class ContactGraphWM(nn.Module):
         )
         self.closure_hops = closure_hops
         self.closure_frac = closure_frac
+        # Project [z_t; Δz_t; Δz_{t-1}; ...] (H * D) -> D so graph/dynamics
+        # keep the same width as the single-frame Markov baseline.
+        if self.history_size > 1:
+            self.history_proj = nn.Sequential(
+                nn.Linear(self.history_size * embed_dim, embed_dim),
+                nn.LayerNorm(embed_dim),
+            )
+        else:
+            self.history_proj = nn.Identity()
 
     # ------------------------------------------------------------------ #
     # encoding                                                            #
@@ -83,14 +95,52 @@ class ContactGraphWM(nn.Module):
         return info
 
     # ------------------------------------------------------------------ #
+    # history / velocity features (Assumption 1, k = history_size - 1)    #
+    # ------------------------------------------------------------------ #
+
+    def _augment_window(self, window):
+        """window: (B, H, N, D) -> (B, N, D).
+
+        Stacks current tokens with finite differences over the last
+        ``history_size - 1`` steps, then projects back to ``embed_dim``.
+        """
+        if self.history_size <= 1:
+            return window[:, -1]
+        # [z_t, z_t - z_{t-1}, z_{t-1} - z_{t-2}, ...]
+        feats = [window[:, -1]]
+        for k in range(1, self.history_size):
+            feats.append(window[:, -k] - window[:, -k - 1])
+        return self.history_proj(torch.cat(feats, dim=-1))
+
+    def _temporal_features(self, emb):
+        """emb: (B, T, N, D) -> (B, T, N, D) with per-step history context.
+
+        Left-pads by repeating the first frame so early steps have zero
+        velocity (same length as the input sequence).
+        """
+        if self.history_size <= 1:
+            return emb
+        B, T, N, D = emb.shape
+        HS = self.history_size
+        pad = emb[:, :1].expand(B, HS - 1, N, D)
+        x = torch.cat([pad, emb], dim=1)  # (B, T+HS-1, N, D)
+        # windows[..., t, :, :, h] = frame t+h in the padded sequence
+        windows = x.unfold(1, HS, 1)  # (B, T, N, D, HS)
+        feats = [windows[..., -1]]
+        for k in range(1, HS):
+            feats.append(windows[..., -k] - windows[..., -k - 1])
+        return self.history_proj(torch.cat(feats, dim=-1))
+
+    # ------------------------------------------------------------------ #
     # one-step prediction                                                 #
     # ------------------------------------------------------------------ #
 
     def predict(self, emb, act_emb, return_graph=False):
         """emb: (B, T, N, D); act_emb: (B, T, A_emb).
-        Predicts tokens at t+1 for every t independently (Markov)."""
+        Predicts tokens at t+1 for every t, using a history_size window."""
         B, T = emb.shape[:2]
-        tok = rearrange(emb, "b t n d -> (b t) n d")
+        tok = self._temporal_features(emb)
+        tok = rearrange(tok, "b t n d -> (b t) n d")
         act = rearrange(act_emb, "b t a -> (b t) a")
         adj, l0 = self.graph(tok, act)
         nxt = self.dynamics(tok, adj, act)
@@ -105,10 +155,11 @@ class ContactGraphWM(nn.Module):
     # planning interface (stable-worldmodel)                              #
     # ------------------------------------------------------------------ #
 
-    def rollout(self, info, action_sequence, history_size: int = 1):
+    def rollout(self, info, action_sequence, history_size: int = None):
         """pixels: (B, S, T0, C, H, W); action_sequence: (B, S, T, A).
-        Autoregressive Markov rollout; stores predicted embs and final graph."""
+        Autoregressive rollout with a sliding history_size token buffer."""
         assert "pixels" in info
+        HS = int(history_size) if history_size is not None else self.history_size
         H = info["pixels"].size(2)
         B, S, T = action_sequence.shape[:3]
         act0, act_future = torch.split(action_sequence, [H, T - H], dim=2)
@@ -117,21 +168,28 @@ class ContactGraphWM(nn.Module):
         _init = {k: v[:, 0] for k, v in info.items() if torch.is_tensor(v)}
         _init["action"] = act0[:, 0]
         _init = self.encode(_init)
-        # last observed frame's tokens, tiled over the S action samples
-        tok = _init["emb"][:, -1]  # (B, N, D)
-        tok = tok.unsqueeze(1).expand(B, S, *tok.shape[1:])
-        tok = rearrange(tok, "b s n d -> (b s) n d").clone()
+        # Sliding buffer of the last HS observed/predicted token frames.
+        obs = _init["emb"]  # (B, H_obs, N, D)
+        if obs.size(1) < HS:
+            pad = obs[:, :1].expand(B, HS - obs.size(1), *obs.shape[2:])
+            obs = torch.cat([pad, obs], dim=1)
+        else:
+            obs = obs[:, -HS:]
+        hist = obs.unsqueeze(1).expand(B, S, HS, *obs.shape[2:])
+        hist = rearrange(hist, "b s h n d -> (b s) h n d").clone()
 
         acts = torch.cat([act0[:, :, -1:], act_future], dim=2)  # (B,S,n+1,A)
         acts = rearrange(acts, "b s t a -> (b s) t a")
 
         preds, graphs = [], []
         for t in range(n_steps + 1):
+            tok = self._augment_window(hist)  # (BS, N, D)
             act_emb = self.action_encoder(acts[:, t : t + 1])[:, 0]
             adj, _ = self.graph(tok, act_emb)
             tok = self.dynamics(tok, adj, act_emb)
             preds.append(tok)
             graphs.append(adj)
+            hist = torch.cat([hist[:, 1:], tok.unsqueeze(1)], dim=1)
 
         pred = torch.stack(preds, dim=1)  # (BS, n+1, N, D)
         info["predicted_emb"] = rearrange(pred, "(b s) t n d -> b s t n d", b=B)

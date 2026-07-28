@@ -137,12 +137,14 @@ def run(cfg: DictConfig):
         run_tag = HydraConfig.get().job.config_name
     except Exception:
         run_tag = Path(cfg.output.filename).stem
+    # Namespace by policy so CGWM / LeWM / etc. don't overwrite each other.
     base_path = (
-        Path(swm.data.utils.get_cache_dir(), cfg.policy).parent
+        Path(swm.data.utils.get_cache_dir())
         if cfg.get("policy", "random") != "random"
         else Path(__file__).parent
     )
-    results_path = base_path / "eval" / str(run_tag)
+    policy_tag = str(cfg.get("policy", "random"))
+    results_path = base_path / "eval" / policy_tag / str(run_tag)
     if object_size is not None:
         # e.g. eval/tworoom_exterior.yaml/size_20/
         size_tag = str(object_size).replace(".", "p")

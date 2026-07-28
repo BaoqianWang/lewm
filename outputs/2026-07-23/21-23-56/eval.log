@@ -1,0 +1,4 @@
+[2026-07-23 21:24:01,271][datasets][INFO] - JAX version 0.10.2 available.
+[2026-07-23 21:24:07,973][root][INFO] - Cached 'action' from 'C:\Users\wbq77\Dropbox\other\WorldModel\le-wm\dataset\datasets\pusht_expert_train.h5'
+[2026-07-23 21:24:08,431][root][INFO] - Cached 'proprio' from 'C:\Users\wbq77\Dropbox\other\WorldModel\le-wm\dataset\datasets\pusht_expert_train.h5'
+[2026-07-23 21:24:08,931][root][INFO] - Cached 'state' from 'C:\Users\wbq77\Dropbox\other\WorldModel\le-wm\dataset\datasets\pusht_expert_train.h5'

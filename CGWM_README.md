@@ -23,9 +23,10 @@ the repo root / main config tree alongside their LeWM counterparts.
   encoder for frozen DINOv2 in `config/train/model/cgwm.yaml` and drop SIGReg.
 - Tokens are 2x2-avg-pooled (16x16 -> 8x8 = 64 graph nodes) for O(N^2) edge
   scoring; set `pool: 1` for full patch resolution.
-- Dynamics are Markov in tokens (`history_size: 1`), unlike LeWM's 3-frame AR
-  predictor; spatial structure replaces temporal context. Frame-stacking can
-  be added by concatenating token velocity features (paper Assumption 1, k>0).
+- Temporal context matches LeWM (`history_size: 3`). CGWM does **not** use
+  LeWM's AR transformer; instead it stacks token velocities
+  `[z_t; Δz_t; Δz_{t-1}]` (paper Assumption 1) and projects back to `embed_dim`
+  before the graph predictor / gated dynamics.
 
 ## Run
     # same environment as LeWM: uv pip install stable-worldmodel[train,env]

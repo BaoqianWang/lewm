@@ -232,13 +232,22 @@ class LatentWorldModelPolicy(WorldModelPolicy):
         info.pop("goal_emb", None)
 
         _ = model.get_cost(info, acts)
-        pred = info["predicted_emb"][:, 0].detach().cpu().numpy()  # (B, T, D)
+        pred = info["predicted_emb"][:, 0].detach().cpu().numpy()  # (B, T, D) or (B, T, N, D)
+        # Patch-token WMs (CGWM): mean-pool tokens so PCA viz stays (T, D).
+        if pred.ndim == 4:
+            pred = pred.mean(axis=2)
         goal = info.get("goal_emb")
         if goal is not None:
             goal = goal.detach().cpu().numpy()
-            # goal_emb may be (B, T, D) or (B, S, T, D)
-            if goal.ndim == 4:
+            # goal_emb: (B, T, D) | (B, T, N, D) | occasionally (B, S, T, D)
+            if goal.ndim == 5:
                 goal = goal[:, 0]
+            if goal.ndim == 4:
+                # Token axis N is large (e.g. 64); sample/time axes are small.
+                if goal.shape[2] > 16:
+                    goal = goal.mean(axis=2)  # (B, T, N, D) -> (B, T, D)
+                else:
+                    goal = goal[:, 0]  # (B, S, T, D) -> (B, T, D)
             goal_last = goal[:, -1]  # (B, D)
         else:
             goal_last = [None] * pred.shape[0]

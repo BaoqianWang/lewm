@@ -38,8 +38,11 @@ def cgwm_forward(self, batch, stage, cfg):
     emb = output["emb"]            # (B, T, N, D)
     act_emb = output["act_emb"]    # (B, T, A_emb)
 
-    ctx_emb = emb[:, :-n_preds]
-    ctx_act = act_emb[:, :-n_preds]
+    # Same windowing as LeWM: first history_size frames as context,
+    # targets shifted by num_preds (T = history_size + num_preds).
+    ctx_len = cfg.history_size
+    ctx_emb = emb[:, :ctx_len]
+    ctx_act = act_emb[:, :ctx_len]
     tgt_emb = emb[:, n_preds:]
 
     pred_emb, adj, l0 = self.model.predict(ctx_emb, ctx_act, return_graph=True)

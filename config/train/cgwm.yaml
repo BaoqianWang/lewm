@@ -12,7 +12,7 @@ train_split: 0.9
 seed: 3072
 img_size: 224
 embed_dim: 192
-history_size: 1     # dynamics are Markov in tokens
+history_size: 3     # match LeWM; token velocity stack (Assumption 1)
 num_preds: 1
 
 trainer:

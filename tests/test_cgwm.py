@@ -50,7 +50,7 @@ class MockActionEncoder(nn.Module):
         return self.net(action.float())
 
 
-def make_model(pool=2):
+def make_model(pool=2, history_size=3):
     return ContactGraphWM(
         encoder=MockViT(),
         action_encoder=MockActionEncoder(),
@@ -61,6 +61,7 @@ def make_model(pool=2):
         mp_hidden=64,
         pool=pool,
         grid_size=8,
+        history_size=history_size,
     )
 
 
@@ -129,23 +130,38 @@ def test_ancestral_closure():
 # --------------------------------------------------------------------- #
 
 def test_encode_predict_shapes_and_grads():
-    m = make_model()
+    m = make_model(history_size=3)
     m.train()
-    info = {"pixels": torch.randn(B, 3, 3, 32, 32), "action": torch.randn(B, 3, 2)}
+    # T = history_size + num_preds = 4, matching LeWM data window
+    info = {"pixels": torch.randn(B, 4, 3, 32, 32), "action": torch.randn(B, 4, 2)}
     info = m.encode(info)
-    assert info["emb"].shape == (B, 3, 16, D)  # 8x8 pooled by 2 -> 4x4 = 16
-    pred, adj, l0 = m.predict(info["emb"][:, :2], info["act_emb"][:, :2], return_graph=True)
-    assert pred.shape == (B, 2, 16, D)
-    assert adj.shape == (B, 2, 16, 16)
-    loss = (pred - info["emb"][:, 1:]).pow(2).mean() + l0.mean()
+    assert info["emb"].shape == (B, 4, 16, D)  # 8x8 pooled by 2 -> 4x4 = 16
+    ctx, tgt = info["emb"][:, :3], info["emb"][:, 1:]
+    pred, adj, l0 = m.predict(ctx, info["act_emb"][:, :3], return_graph=True)
+    assert pred.shape == (B, 3, 16, D)
+    assert adj.shape == (B, 3, 16, 16)
+    loss = (pred - tgt).pow(2).mean() + l0.mean()
     loss.backward()
     grads = [p.grad for p in m.graph.parameters() if p.grad is not None]
     assert grads and any(g.abs().sum() > 0 for g in grads), "graph logits must receive gradient"
+    # history_proj must also receive gradient when history_size > 1
+    assert any(
+        p.grad is not None and p.grad.abs().sum() > 0
+        for p in m.history_proj.parameters()
+    )
+
+
+def test_history_size_1_still_works():
+    m = make_model(history_size=1)
+    info = {"pixels": torch.randn(B, 2, 3, 32, 32), "action": torch.randn(B, 2, 2)}
+    info = m.encode(info)
+    pred = m.predict(info["emb"][:, :1], info["act_emb"][:, :1])
+    assert pred.shape == (B, 1, 16, D)
 
 
 def test_rollout_and_get_cost_interface():
-    m = make_model().eval()
-    Bp, S, H, T = 2, 3, 1, 4
+    m = make_model(history_size=3).eval()
+    Bp, S, H, T = 2, 3, 3, 6  # H matches history_size like LeWM
     info = {
         "pixels": torch.randn(Bp, 1, H, 3, 32, 32),
         "goal": torch.randn(Bp, 1, H, 3, 32, 32),
